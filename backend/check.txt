@@ -1,0 +1,587 @@
+﻿=== api.js ===
+import { AI_TIMEOUT_MS, USE_MOCK } from "../data/constants";
+import { ApiError } from "./ApiError";
+import { mockApi } from "./mockApi";
+
+export { ApiError };
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "");
+
+async function request(path, { timeoutMs, ...options } = {}) {
+  if (!API_BASE_URL) {
+    throw new ApiError(
+      "The API URL is not configured. Add VITE_API_BASE_URL to your environment."
+    );
+  }
+
+  const signal = options.signal ?? (timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined);
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      signal,
+      headers: {
+        Accept: "application/json",
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error.name === "TimeoutError") {
+      throw new ApiError("The AI took too long to respond. Try again.");
+    }
+    if (error.name === "AbortError") throw error;
+    throw new ApiError(
+      "Could not connect to the server. Check your connection and try again."
+    );
+  }
+
+  const responseText = await response.text();
+  let data = null;
+
+  if (responseText) {
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      data = responseText;
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      data && typeof data === "object"
+        ? [data.message, data.error].find((m) => typeof m === "string")
+        : null;
+
+    throw new ApiError(message ?? `The request failed (${response.status}).`, {
+      status: response.status,
+      details: data,
+    });
+  }
+
+  return data;
+}
+
+// Accept either [...] or { items: [...] } from the backend.
+const list = (data) => (Array.isArray(data) ? data : data?.items ?? []);
+const post = (path, body, options) =>
+  request(path, { method: "POST", body: JSON.stringify(body), ...options });
+const ai = (path, body) => post(`/ai/${path}`, body, { timeoutMs: AI_TIMEOUT_MS });
+
+const realApi = {
+  getStock: ({ signal } = {}) => request("/stock", { signal }).then(list),
+  getShelters: ({ signal } = {}) => request("/shelters", { signal }).then(list),
+  getPickups: ({ signal } = {}) => request("/pickups", { signal }).then(list),
+
+  // payload: { pickupId, volunteerName, version }. A stale version should return HTTP 409.
+  claimPickup: (payload) => post("/claims", payload),
+
+  createPickup: (payload) => post("/pickups", payload),
+
+  saveShelterNeeds: (shelterId, { needs, sourceText }) =>
+    request(`/shelters/${encodeURIComponent(shelterId)}/needs`, {
+      method: "PUT",
+      body: JSON.stringify({ needs, sourceText }),
+    }),
+
+  // Gen AI: all calls go through the backend, no keys in the browser.
+  parseRequest: (text) => ai("parse-request", { text }),
+  matchCentres: (shelterId) => ai("match", { shelterId }).then((d) => d?.matches ?? []),
+  explainMatch: (pickupId) => ai("explain-match", { pickupId }),
+  getInsights: () => request("/ai/insights", { timeoutMs: AI_TIMEOUT_MS }),
+};
+
+// Flip VITE_USE_MOCK in .env to switch between demo data and the real backend.
+const active = USE_MOCK ? mockApi : realApi;
+
+export const getStock = (options) => active.getStock(options);
+export const getShelters = (options) => active.getShelters(options);
+export const getPickups = (options) => active.getPickups(options);
+export const claimPickup = (payload) => active.claimPickup(payload);
+export const createPickup = (payload) => active.createPickup(payload);
+export const saveShelterNeeds = (shelterId, payload) => active.saveShelterNeeds(shelterId, payload);
+export const parseRequest = (text) => active.parseRequest(text);
+export const matchCentres = (shelterId) => active.matchCentres(shelterId);
+export const explainMatch = (pickupId) => active.explainMatch(pickupId);
+export const getInsights = () => active.getInsights();
+
+// Convenience object used by the newer components (same functions as the named exports).
+export const api = active;
+=== template.yaml ===
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: BlanketRun serverless backend
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Timeout: 20
+    MemorySize: 256
+
+Resources:
+
+  # Shared API Gateway with CORS
+  BlanketRunApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+      Cors:
+        AllowOrigin: "'*'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowMethods: "'GET,POST,PUT,OPTIONS'"
+
+  # 1. Health API
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/health/index.handler
+      Events:
+        HealthApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /health
+            Method: GET
+
+  # 2. Get Stock API
+  GetStockFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/donations/get.handler
+      Environment:
+        Variables:
+          STOCK_TABLE: !Ref StockTable
+          POINTS_TABLE: !Ref PointsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
+      Events:
+        GetStockApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /stock
+            Method: GET
+
+  # 3. Create Stock API
+  CreateStockFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/donations/index.handler
+      Environment:
+        Variables:
+          STOCK_TABLE: !Ref StockTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StockTable
+      Events:
+        CreateStockApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /stock
+            Method: POST
+
+  # 4. Get Shelters API
+  GetSheltersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/requests/get.handler
+      Environment:
+        Variables:
+          SHELTERS_TABLE: !Ref SheltersTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+      Events:
+        GetSheltersApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /shelters
+            Method: GET
+
+  # 5. Update Shelter Needs API
+  UpdateShelterNeedsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/requests/update.handler
+      Environment:
+        Variables:
+          SHELTERS_TABLE: !Ref SheltersTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SheltersTable
+      Events:
+        UpdateShelterNeedsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /shelters/{shelterId}/needs
+            Method: PUT
+
+  # 6. Get Pickups API
+  GetPickupsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/deliveries/get.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+          POINTS_TABLE: !Ref PointsTable
+          SHELTERS_TABLE: !Ref SheltersTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PickupsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+      Events:
+        GetPickupsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /pickups
+            Method: GET
+
+  # 7. Create Pickup API
+  CreatePickupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/deliveries/index.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTable
+      Events:
+        CreatePickupApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /pickups
+            Method: POST
+
+  # 8. Claim Pickup API
+  ClaimPickupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/deliveries/claim.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+          STOCK_TABLE: !Ref StockTable
+      
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StockTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:TransactWriteItems
+              Resource:
+                - !GetAtt PickupsTable.Arn
+                - !GetAtt StockTable.Arn
+      Events:
+        ClaimPickupApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /claims
+            Method: POST
+
+  # 9. Parse Request API
+  ParseRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/requests/parse.handler
+      Events:
+        ParseRequestApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/parse-request
+            Method: POST
+
+  # 10. Smart Matching API
+  MatchingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/matching/index.handler
+      Environment:
+        Variables:
+          SHELTERS_TABLE: !Ref SheltersTable
+          STOCK_TABLE: !Ref StockTable
+          POINTS_TABLE: !Ref PointsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
+      Events:
+        MatchingApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/match
+            Method: POST
+
+  # 11. Explain Match API
+  ExplainMatchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/matching/explain.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+          STOCK_TABLE: !Ref StockTable
+          SHELTERS_TABLE: !Ref SheltersTable
+          POINTS_TABLE: !Ref PointsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PickupsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
+      Events:
+        ExplainMatchApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/explain-match
+            Method: POST
+
+  # 12. Dashboard Insights API
+  DashboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/dashboard/index.handler
+      Environment:
+        Variables:
+          STOCK_TABLE: !Ref StockTable
+          SHELTERS_TABLE: !Ref SheltersTable
+          PICKUPS_TABLE: !Ref PickupsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PickupsTable
+      Events:
+        DashboardApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/insights
+            Method: GET
+
+  # 13. Points Table
+  PointsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Points
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  # 14. Stock Table
+  StockTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Stock
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  # 15. Shelters Table
+  SheltersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Shelters
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  # 16. Pickups Table
+  PickupsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Pickups
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+Outputs:
+  BlanketRunApiUrl:
+    Description: BlanketRun API Gateway endpoint
+    Value: !Sub "https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
+=== requests/index.js ===
+
+const { PutCommand } = require("@aws-sdk/lib-dynamodb");
+const { randomUUID } = require("crypto");
+const dynamoDB = require("../../utils/dynamodb");
+
+exports.handler = async (event) => {
+  try {
+    const data = JSON.parse(event.body || "{}");
+
+    const { shelterName, itemType, quantity, location, urgency } = data;
+
+    if (
+      !shelterName ||
+      !itemType ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0 ||
+      !location ||
+      !["LOW", "MEDIUM", "HIGH"].includes(urgency)
+    ) {
+      return {
+        statusCode: 400,
+        body: JSON.stringify({
+          success: false,
+          message: "Please provide valid shelter request details."
+        })
+      };
+    }
+
+    const request = {
+      requestId: randomUUID(),
+      shelterName,
+      itemType,
+      quantity,
+      location,
+      urgency,
+      status: "OPEN",
+      createdAt: new Date().toISOString()
+    };
+
+    await dynamoDB.send(
+      new PutCommand({
+        TableName: process.env.REQUESTS_TABLE,
+        Item: request
+      })
+    );
+
+    return {
+      statusCode: 201,
+      body: JSON.stringify({
+        success: true,
+        message: "Shelter request saved successfully!",
+        request
+      })
+    };
+
+  } catch (error) {
+    console.error("Shelter request error:", error);
+
+    return {
+      statusCode: 500,
+      body: JSON.stringify({
+        success: false,
+        message: "Unable to save shelter request."
+      })
+    };
+  }
+};
+=== volunteers/index.js ===
+
+const { PutCommand } = require("@aws-sdk/lib-dynamodb");
+const { randomUUID } = require("crypto");
+const dynamoDB = require("../../utils/dynamodb");
+
+exports.handler = async (event) => {
+  try {
+    const data = JSON.parse(event.body || "{}");
+
+    const { volunteerName, phone, location, availability } = data;
+
+    if (!volunteerName || !phone || !location || !availability) {
+      return {
+        statusCode: 400,
+        body: JSON.stringify({
+          success: false,
+          message: "Please provide all volunteer details."
+        })
+      };
+    }
+
+    const volunteer = {
+      volunteerId: randomUUID(),
+      volunteerName,
+      phone,
+      location,
+      availability,
+      status: "AVAILABLE",
+      createdAt: new Date().toISOString()
+    };
+
+    await dynamoDB.send(
+      new PutCommand({
+        TableName: process.env.VOLUNTEERS_TABLE,
+        Item: volunteer
+      })
+    );
+
+    return {
+      statusCode: 201,
+      body: JSON.stringify({
+        success: true,
+        message: "Volunteer registered successfully!",
+        volunteer
+      })
+    };
+
+  } catch (error) {
+    console.error("Volunteer registration error:", error);
+
+    return {
+      statusCode: 500,
+      body: JSON.stringify({
+        success: false,
+        message: "Unable to register volunteer."
+      })
+    };
+  }
+};
