@@ -1,0 +1,30 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="mint" x1="20" y1="18" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#63D6A6"/>
+      <stop offset="1" stop-color="#27B889"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Shelter roof -->
+  <path d="M16 53 64 16l48 37" stroke="url(#mint)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27 49v43h74V49" stroke="url(#mint)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Shelter window -->
+  <rect x="54" y="43" width="9" height="9" rx="2" fill="#63D6A6"/>
+  <rect x="67" y="43" width="9" height="9" rx="2" fill="#63D6A6"/>
+  <rect x="54" y="56" width="9" height="9" rx="2" fill="#63D6A6"/>
+  <rect x="67" y="56" width="9" height="9" rx="2" fill="#63D6A6"/>
+
+  <!-- Folded blanket -->
+  <path d="M25 83c14-15 29-18 45-10l28 13c8 4 11 12 7 18-4 7-13 9-21 5L57 98c-10-4-18-2-27 5-7 5-15-1-13-8 1-5 4-9 8-12Z"
+    fill="url(#mint)" stroke="#0B1726" stroke-width="3" stroke-linejoin="round"/>
+
+  <path d="M28 87c11-9 22-10 34-5l30 14"
+    stroke="#0B1726" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Ground -->
+  <path d="M13 111c19-10 36-11 52-5 17 6 32 6 50-2"
+    stroke="#63D6A6" stroke-width="5" stroke-linecap="round"/>
+</svg>
