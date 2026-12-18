@@ -1,0 +1,35 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 140" fill="none">
+  <defs>
+    <linearGradient id="mint" x1="10" y1="10" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#63D6A6"/>
+      <stop offset="1" stop-color="#27B889"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Shelter -->
+  <path d="M15 51 66 12l51 39" stroke="url(#mint)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27 46v44h78V46" stroke="url(#mint)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Window -->
+  <rect x="56" y="40" width="9" height="9" rx="2" fill="#63D6A6"/>
+  <rect x="69" y="40" width="9" height="9" rx="2" fill="#63D6A6"/>
+  <rect x="56" y="53" width="9" height="9" rx="2" fill="#63D6A6"/>
+  <rect x="69" y="53" width="9" height="9" rx="2" fill="#63D6A6"/>
+
+  <!-- Blanket -->
+  <path d="M26 84c13-15 28-17 43-9l29 14c8 4 10 11 6 17-4 6-12 8-20 4L58 98c-10-4-18-2-26 5-7 5-14-1-13-8 1-5 3-8 7-11Z"
+    fill="url(#mint)" stroke="#0B1726" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M29 88c11-9 22-10 34-5l30 14" stroke="#0B1726" stroke-width="4" stroke-linecap="round"/>
+  <path d="M12 111c19-10 36-11 53-5 17 6 33 6 51-2" stroke="#63D6A6" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Brand name -->
+  <text x="150" y="72" font-family="Inter, Arial, sans-serif" font-size="48" font-weight="750" letter-spacing="-2">
+    <tspan fill="#E7EDF5">Blanket </tspan><tspan fill="#27B889">Run.</tspan>
+  </text>
+
+  <!-- Tagline -->
+  <text x="153" y="105" fill="#91A4B9" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="4">
+    WARMTH WHERE IT MATTERS
+  </text>
+</svg>
