@@ -14,7 +14,7 @@ export default function ClaimPickupDialog({ pickup, onClose, onClaimed, onConfli
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose]);  
 
   async function handleSubmit(e) {
     e.preventDefault();
