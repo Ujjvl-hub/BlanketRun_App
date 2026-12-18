@@ -3,268 +3,346 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: BlanketRun serverless backend
 
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Timeout: 20
+    MemorySize: 256
+
 Resources:
+
+  # Shared API Gateway with CORS
+  BlanketRunApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+      Cors:
+        AllowOrigin: "'*'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowMethods: "'GET,POST,PUT,OPTIONS'"
 
   # 1. Health API
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/functions/health/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 10
-      MemorySize: 128
+      CodeUri: .
+      Handler: src/functions/health/index.handler
       Events:
         HealthApi:
           Type: Api
           Properties:
+            RestApiId: !Ref BlanketRunApi
             Path: /health
             Method: GET
 
-  # 2. Create Donation API
-  DonationsFunction:
+  # 2. Get Stock API
+  GetStockFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/functions/donations/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 10
-      MemorySize: 128
+      CodeUri: .
+      Handler: src/functions/donations/get.handler
       Environment:
         Variables:
-          DONATIONS_TABLE: !Ref DonationsTable
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref DonationsTable
-      Events:
-        DonationsApi:
-          Type: Api
-          Properties:
-            Path: /donations
-            Method: POST
-
-  # 3. Get Donations API
-  GetDonationsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: src/functions/donations/
-      Handler: get.handler
-      Runtime: nodejs24.x
-      Timeout: 10
-      MemorySize: 128
-      Environment:
-        Variables:
-          DONATIONS_TABLE: !Ref DonationsTable
+          STOCK_TABLE: !Ref StockTable
+          POINTS_TABLE: !Ref PointsTable
       Policies:
         - DynamoDBReadPolicy:
-            TableName: !Ref DonationsTable
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
       Events:
-        GetDonationsApi:
+        GetStockApi:
           Type: Api
           Properties:
-            Path: /donations
+            RestApiId: !Ref BlanketRunApi
+            Path: /stock
             Method: GET
 
-  # 4. Shelter Requests API
-  RequestsFunction:
+  # 3. Create Stock API
+  CreateStockFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/functions/requests/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 10
-      MemorySize: 128
+      CodeUri: .
+      Handler: src/functions/donations/index.handler
       Environment:
         Variables:
-          REQUESTS_TABLE: !Ref RequestsTable
+          STOCK_TABLE: !Ref StockTable
       Policies:
         - DynamoDBCrudPolicy:
-            TableName: !Ref RequestsTable
+            TableName: !Ref StockTable
       Events:
-        RequestsApi:
+        CreateStockApi:
           Type: Api
           Properties:
-            Path: /requests
+            RestApiId: !Ref BlanketRunApi
+            Path: /stock
             Method: POST
 
-  # 5. Smart Matching API
+  # 4. Get Shelters API
+  GetSheltersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/requests/get.handler
+      Environment:
+        Variables:
+          SHELTERS_TABLE: !Ref SheltersTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+      Events:
+        GetSheltersApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /shelters
+            Method: GET
+
+  # 5. Update Shelter Needs API
+  UpdateShelterNeedsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/requests/update.handler
+      Environment:
+        Variables:
+          SHELTERS_TABLE: !Ref SheltersTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SheltersTable
+      Events:
+        UpdateShelterNeedsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /shelters/{shelterId}/needs
+            Method: PUT
+
+  # 6. Get Pickups API
+  GetPickupsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/deliveries/get.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+          POINTS_TABLE: !Ref PointsTable
+          SHELTERS_TABLE: !Ref SheltersTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PickupsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+      Events:
+        GetPickupsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /pickups
+            Method: GET
+
+  # 7. Create Pickup API
+  CreatePickupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/deliveries/index.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTable
+      Events:
+        CreatePickupApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /pickups
+            Method: POST
+
+  # 8. Claim Pickup API
+  ClaimPickupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/deliveries/claim.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+          STOCK_TABLE: !Ref StockTable
+      
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PickupsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StockTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:TransactWriteItems
+              Resource:
+                - !GetAtt PickupsTable.Arn
+                - !GetAtt StockTable.Arn
+      Events:
+        ClaimPickupApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /claims
+            Method: POST
+
+  # 9. Parse Request API
+  ParseRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/requests/parse.handler
+      Events:
+        ParseRequestApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/parse-request
+            Method: POST
+
+  # 10. Smart Matching API
   MatchingFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/functions/matching/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 20
-      MemorySize: 256
+      CodeUri: .
+      Handler: src/functions/matching/index.handler
       Environment:
         Variables:
-          DONATIONS_TABLE: !Ref DonationsTable
-          REQUESTS_TABLE: !Ref RequestsTable
+          SHELTERS_TABLE: !Ref SheltersTable
+          STOCK_TABLE: !Ref StockTable
+          POINTS_TABLE: !Ref PointsTable
       Policies:
         - DynamoDBReadPolicy:
-            TableName: !Ref DonationsTable
+            TableName: !Ref SheltersTable
         - DynamoDBReadPolicy:
-            TableName: !Ref RequestsTable
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
       Events:
         MatchingApi:
           Type: Api
           Properties:
-            Path: /matching
-            Method: GET
-
-  # 6. Volunteer Registration API
-  VolunteerFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: src/functions/volunteers/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 10
-      MemorySize: 128
-      Environment:
-        Variables:
-          VOLUNTEERS_TABLE: !Ref VolunteersTable
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref VolunteersTable
-      Events:
-        VolunteerApi:
-          Type: Api
-          Properties:
-            Path: /volunteers
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/match
             Method: POST
 
-  # 7. Impact Dashboard API
+  # 11. Explain Match API
+  ExplainMatchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/functions/matching/explain.handler
+      Environment:
+        Variables:
+          PICKUPS_TABLE: !Ref PickupsTable
+          STOCK_TABLE: !Ref StockTable
+          SHELTERS_TABLE: !Ref SheltersTable
+          POINTS_TABLE: !Ref PointsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PickupsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref StockTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref SheltersTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PointsTable
+      Events:
+        ExplainMatchApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/explain-match
+            Method: POST
+
+  # 12. Dashboard Insights API
   DashboardFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/functions/dashboard/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 20
-      MemorySize: 256
+      CodeUri: .
+      Handler: src/functions/dashboard/index.handler
       Environment:
         Variables:
-          DONATIONS_TABLE: !Ref DonationsTable
-          REQUESTS_TABLE: !Ref RequestsTable
-          VOLUNTEERS_TABLE: !Ref VolunteersTable
+          STOCK_TABLE: !Ref StockTable
+          SHELTERS_TABLE: !Ref SheltersTable
+          PICKUPS_TABLE: !Ref PickupsTable
       Policies:
         - DynamoDBReadPolicy:
-            TableName: !Ref DonationsTable
+            TableName: !Ref StockTable
         - DynamoDBReadPolicy:
-            TableName: !Ref RequestsTable
+            TableName: !Ref SheltersTable
         - DynamoDBReadPolicy:
-            TableName: !Ref VolunteersTable
+            TableName: !Ref PickupsTable
       Events:
         DashboardApi:
           Type: Api
           Properties:
-            Path: /dashboard
+            RestApiId: !Ref BlanketRunApi
+            Path: /ai/insights
             Method: GET
 
-  # 8. Delivery Assignment API
-  DeliveryFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: src/functions/deliveries/
-      Handler: index.handler
-      Runtime: nodejs24.x
-      Timeout: 20
-      MemorySize: 256
-      Environment:
-        Variables:
-          DONATIONS_TABLE: !Ref DonationsTable
-          REQUESTS_TABLE: !Ref RequestsTable
-          VOLUNTEERS_TABLE: !Ref VolunteersTable
-          DELIVERIES_TABLE: !Ref DeliveriesTable
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref DonationsTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref RequestsTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref VolunteersTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref DeliveriesTable
-      Events:
-        DeliveryApi:
-          Type: Api
-          Properties:
-            Path: /deliveries
-            Method: POST
- 
-
-  # 9. Delivery Update API
-  DeliveryUpdateFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: src/functions/deliveries/
-      Handler: update.handler
-      Runtime: nodejs24.x
-      Timeout: 20
-      MemorySize: 256
-      Environment:
-        Variables:
-          DELIVERIES_TABLE: !Ref DeliveriesTable
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref DeliveriesTable
-      Events:
-        DeliveryUpdateApi:
-          Type: Api
-          Properties:
-            Path: /deliveries/{deliveryId}
-            Method: PATCH
-
-
-  # 10. Donations Table
-  DonationsTable:
+  # 13. Points Table
+  PointsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: BlanketRun-Donations
+      TableName: BlanketRun-Points
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: donationId
+        - AttributeName: id
           AttributeType: S
       KeySchema:
-        - AttributeName: donationId
+        - AttributeName: id
           KeyType: HASH
 
-  # 11. Requests Table
-  RequestsTable:
+  # 14. Stock Table
+  StockTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: BlanketRun-Requests
+      TableName: BlanketRun-Stock
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: requestId
+        - AttributeName: id
           AttributeType: S
       KeySchema:
-        - AttributeName: requestId
+        - AttributeName: id
           KeyType: HASH
 
-  # 12. Volunteers Table
-  VolunteersTable:
+  # 15. Shelters Table
+  SheltersTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: BlanketRun-Volunteers
+      TableName: BlanketRun-Shelters
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: volunteerId
+        - AttributeName: id
           AttributeType: S
       KeySchema:
-        - AttributeName: volunteerId
+        - AttributeName: id
           KeyType: HASH
 
-  # 13. Deliveries Table
-  DeliveriesTable:
+  # 16. Pickups Table
+  PickupsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: BlanketRun-Deliveries
+      TableName: BlanketRun-Pickups
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: deliveryId
+        - AttributeName: id
           AttributeType: S
       KeySchema:
-        - AttributeName: deliveryId
+        - AttributeName: id
           KeyType: HASH
+
+Outputs:
+  BlanketRunApiUrl:
+    Description: BlanketRun API Gateway endpoint
+    Value: !Sub "https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
