@@ -1,0 +1,270 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: BlanketRun serverless backend
+
+Resources:
+
+  # 1. Health API
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/health/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 10
+      MemorySize: 128
+      Events:
+        HealthApi:
+          Type: Api
+          Properties:
+            Path: /health
+            Method: GET
+
+  # 2. Create Donation API
+  DonationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/donations/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          DONATIONS_TABLE: !Ref DonationsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DonationsTable
+      Events:
+        DonationsApi:
+          Type: Api
+          Properties:
+            Path: /donations
+            Method: POST
+
+  # 3. Get Donations API
+  GetDonationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/donations/
+      Handler: get.handler
+      Runtime: nodejs24.x
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          DONATIONS_TABLE: !Ref DonationsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref DonationsTable
+      Events:
+        GetDonationsApi:
+          Type: Api
+          Properties:
+            Path: /donations
+            Method: GET
+
+  # 4. Shelter Requests API
+  RequestsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/requests/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          REQUESTS_TABLE: !Ref RequestsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RequestsTable
+      Events:
+        RequestsApi:
+          Type: Api
+          Properties:
+            Path: /requests
+            Method: POST
+
+  # 5. Smart Matching API
+  MatchingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/matching/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          DONATIONS_TABLE: !Ref DonationsTable
+          REQUESTS_TABLE: !Ref RequestsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref DonationsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref RequestsTable
+      Events:
+        MatchingApi:
+          Type: Api
+          Properties:
+            Path: /matching
+            Method: GET
+
+  # 6. Volunteer Registration API
+  VolunteerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/volunteers/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          VOLUNTEERS_TABLE: !Ref VolunteersTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VolunteersTable
+      Events:
+        VolunteerApi:
+          Type: Api
+          Properties:
+            Path: /volunteers
+            Method: POST
+
+  # 7. Impact Dashboard API
+  DashboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/dashboard/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          DONATIONS_TABLE: !Ref DonationsTable
+          REQUESTS_TABLE: !Ref RequestsTable
+          VOLUNTEERS_TABLE: !Ref VolunteersTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref DonationsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref RequestsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref VolunteersTable
+      Events:
+        DashboardApi:
+          Type: Api
+          Properties:
+            Path: /dashboard
+            Method: GET
+
+  # 8. Delivery Assignment API
+  DeliveryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/deliveries/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          DONATIONS_TABLE: !Ref DonationsTable
+          REQUESTS_TABLE: !Ref RequestsTable
+          VOLUNTEERS_TABLE: !Ref VolunteersTable
+          DELIVERIES_TABLE: !Ref DeliveriesTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DonationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RequestsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref VolunteersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DeliveriesTable
+      Events:
+        DeliveryApi:
+          Type: Api
+          Properties:
+            Path: /deliveries
+            Method: POST
+ 
+
+  # 9. Delivery Update API
+  DeliveryUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/deliveries/
+      Handler: update.handler
+      Runtime: nodejs24.x
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          DELIVERIES_TABLE: !Ref DeliveriesTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DeliveriesTable
+      Events:
+        DeliveryUpdateApi:
+          Type: Api
+          Properties:
+            Path: /deliveries/{deliveryId}
+            Method: PATCH
+
+
+  # 10. Donations Table
+  DonationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Donations
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: donationId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: donationId
+          KeyType: HASH
+
+  # 11. Requests Table
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Requests
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: requestId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: requestId
+          KeyType: HASH
+
+  # 12. Volunteers Table
+  VolunteersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Volunteers
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: volunteerId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: volunteerId
+          KeyType: HASH
+
+  # 13. Deliveries Table
+  DeliveriesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRun-Deliveries
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: deliveryId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: deliveryId
+          KeyType: HASH
