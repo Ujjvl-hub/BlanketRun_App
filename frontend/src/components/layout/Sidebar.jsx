@@ -1,6 +1,6 @@
-
 import { NavLink } from "react-router-dom";
-import { NAV_ITEMS } from "../../data/constants";
+import { getNavItems } from "../../data/constants";
+import { useAuth } from "../../context/AuthContext";
 import logoIcon from "../../assets/blanket-run-icon.svg";
 
 const NAV_ICONS = {
@@ -46,6 +46,9 @@ const NAV_ICONS = {
 };
 
 export default function Sidebar() {
+  const { user } = useAuth();
+  const navItems = getNavItems(user?.role);
+
   return (
     <aside className="flex flex-col border-b border-[#263B52] bg-[#12243A] md:min-h-full md:border-b-0 md:border-r">
 
@@ -59,7 +62,7 @@ export default function Sidebar() {
       {/* Navigation items */}
       <nav aria-label="Main navigation" className="flex-1">
         <ul className="flex gap-2 overflow-x-auto px-3 py-3 md:flex-col md:px-3 md:py-1">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <li key={item.to} className="shrink-0">
               <NavLink
                 to={item.to}

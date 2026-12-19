@@ -31,7 +31,7 @@ function applyClaim(pickup, volunteerName) {
   }
 }
 
-const URGENT_WORDS = /\b(urgent|asap|tonight|today|immediately|right away)\b/i;
+const URGENT_WORDS = /\b(urgent(?:ly)?|asap|tonight|today|immediately|right away)\b/i;
 const KEYWORDS = { blanket: "blankets?", jacket: "jackets?|coats?" };
 
 export const mockApi = {
@@ -105,8 +105,8 @@ export const mockApi = {
     const needs = [];
     for (const { value } of CATEGORIES) {
       const kw = KEYWORDS[value] ?? value;
-      const before = new RegExp(`(\\d+)\\s*(?:[a-z']+\\s+){0,2}(?:${kw})\\b`, "i").exec(text);
-      const after = new RegExp(`\\b(?:${kw})\\b[^\\d]{0,20}(\\d+)`, "i").exec(text);
+      const before = new RegExp(`(?<![\\d.])(\\d+)(?![\\d.])\\s*(?:[a-z']+\\s+){0,2}(?:${kw})\\b`,"i").exec(text);
+      const after = new RegExp(`\\b(?:${kw})\\b[^\\d.]{0,20}(?<![\\d.])(\\d+)(?![\\d.])`,"i").exec(text);
       const qty = before?.[1] ?? after?.[1];
       if (qty) needs.push({ category: value, quantity: Number(qty), urgency });
     }

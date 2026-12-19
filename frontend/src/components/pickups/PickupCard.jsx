@@ -31,7 +31,7 @@ export default function PickupCard({ pickup, onClaim }) {
         <p className="text-xs text-muted">
           {pickup.claimedBy ? `Claimed by ${pickup.claimedBy}` : `Posted ${formatTime(pickup.createdAt)}`}
         </p>
-        {isOpen && (
+        {isOpen && onClaim && (
           <button
             type="button"
             onClick={() => onClaim(pickup)}
@@ -39,6 +39,9 @@ export default function PickupCard({ pickup, onClaim }) {
           >
             Claim pickup
           </button>
+        )}
+        {isOpen && !onClaim && (
+          <span className="text-xs text-muted">Waiting for a donor</span>
         )}
       </div>
 

@@ -9,6 +9,7 @@ import LoadingState from "../components/common/LoadingState";
 import ErrorMessage from "../components/common/ErrorMessage";
 import InsightsPanel from "../components/ai/InsightsPanel";
 
+
 export default function DashboardPage() {
   const opts = { pollMs: POLL_INTERVAL_MS };
 

@@ -6,6 +6,32 @@ export { ApiError };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "");
 
+// ---- Auth hooks -------------------------------------------------------------
+// The auth layer registers these. api.js stays unaware of how login works.
+let getAuthToken = () => null;
+let onUnauthorized = null;
+
+/** fn may be sync or async and should return the current token string or null. */
+export function setAuthTokenProvider(fn) {
+  getAuthToken = typeof fn === "function" ? fn : () => null;
+}
+
+/** fn is called once whenever the server answers 401 (expired/invalid session). */
+export function setUnauthorizedHandler(fn) {
+  onUnauthorized = typeof fn === "function" ? fn : null;
+}
+
+// Combine the caller's signal (if any) with a timeout (if any).
+function buildSignal(callerSignal, timeoutMs) {
+  const timeoutSignal = timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined;
+  if (callerSignal && timeoutSignal) {
+    return typeof AbortSignal.any === "function"
+      ? AbortSignal.any([callerSignal, timeoutSignal])
+      : callerSignal;
+  }
+  return callerSignal ?? timeoutSignal;
+}
+
 async function request(path, { timeoutMs, ...options } = {}) {
   if (!API_BASE_URL) {
     throw new ApiError(
@@ -13,7 +39,8 @@ async function request(path, { timeoutMs, ...options } = {}) {
     );
   }
 
-  const signal = options.signal ?? (timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined);
+  const signal = buildSignal(options.signal, timeoutMs);
+  const token = await getAuthToken();
   let response;
 
   try {
@@ -23,12 +50,17 @@ async function request(path, { timeoutMs, ...options } = {}) {
       headers: {
         Accept: "application/json",
         ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
     });
   } catch (error) {
     if (error.name === "TimeoutError") {
-      throw new ApiError("The AI took too long to respond. Try again.");
+      throw new ApiError(
+        path.startsWith("/ai/")
+          ? "The AI took too long to respond. Try again."
+          : "The request took too long. Try again."
+      );
     }
     if (error.name === "AbortError") throw error;
     throw new ApiError(
@@ -48,15 +80,25 @@ async function request(path, { timeoutMs, ...options } = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      onUnauthorized?.();
+      throw new ApiError("Your session has expired. Please sign in again.", {
+        status: 401,
+        details: data,
+      });
+    }
+
     const message =
       data && typeof data === "object"
         ? [data.message, data.error].find((m) => typeof m === "string")
         : null;
 
-    throw new ApiError(message ?? `The request failed (${response.status}).`, {
-      status: response.status,
-      details: data,
-    });
+    throw new ApiError(
+      response.status === 403
+        ? "You don't have permission to do that."
+        : message ?? `The request failed (${response.status}).`,
+      { status: response.status, details: data }
+    );
   }
 
   return data;
@@ -71,9 +113,15 @@ const ai = (path, body) => post(`/ai/${path}`, body, { timeoutMs: AI_TIMEOUT_MS 
 const realApi = {
   getStock: ({ signal } = {}) => request("/stock", { signal }).then(list),
   getShelters: ({ signal } = {}) => request("/shelters", { signal }).then(list),
-  getPickups: ({ signal } = {}) => request("/pickups", { signal }).then(list),
+
+  // Optional { status } is sent as ?status=... (backend support still to be verified).
+  getPickups: ({ signal, status } = {}) => {
+    const qs = status ? `?${new URLSearchParams({ status })}` : "";
+    return request(`/pickups${qs}`, { signal }).then(list);
+  },
 
   // payload: { pickupId, volunteerName, version }. A stale version should return HTTP 409.
+  // NOTE: once auth exists, the backend must take the claimer from the token, not volunteerName.
   claimPickup: (payload) => post("/claims", payload),
 
   createPickup: (payload) => post("/pickups", payload),

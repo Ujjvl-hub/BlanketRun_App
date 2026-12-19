@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { api } from "../services/api";
 import { useFetch } from "../hooks/useFetch";
+import { useAuth } from "../context/AuthContext";
 import { POLL_INTERVAL_MS, PICKUP_STATUS, PICKUP_STATUS_LABELS } from "../data/constants";
 import PickupCard from "../components/pickups/PickupCard";
 import ClaimPickupDialog from "../components/pickups/ClaimPickupDialog";
@@ -9,6 +10,7 @@ import ErrorMessage from "../components/common/ErrorMessage";
 import EmptyState from "../components/common/EmptyState";
 
 export default function PickupsPage() {
+  const { isDonor } = useAuth();
   const [status, setStatus] = useState(PICKUP_STATUS.OPEN);
   const [claiming, setClaiming] = useState(null);
 
@@ -52,7 +54,7 @@ export default function PickupsPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((p) => (
-            <PickupCard key={p.id} pickup={p} onClaim={setClaiming} />
+            <PickupCard key={p.id} pickup={p} onClaim={isDonor ? setClaiming : undefined} />
           ))}
         </div>
       )}

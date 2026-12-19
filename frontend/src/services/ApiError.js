@@ -9,4 +9,16 @@ export class ApiError extends Error {
   get isConflict() {
     return this.status === 409;
   }
+
+  get isUnauthorized() {
+    return this.status === 401;
+  }
+
+  get isForbidden() {
+    return this.status === 403;
+  }
+
+  get isNotFound() {
+    return this.status === 404;
+  }
 }
