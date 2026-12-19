@@ -1,6 +1,6 @@
-
 import { useState } from "react";
 import { api } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 import { useAiAction } from "../../hooks/useAiAction";
 import { categoryLabel } from "../../data/constants";
 import AiBadge from "./AiBadge";
@@ -23,12 +23,17 @@ function isValidMatch(match) {
 }
 
 export default function MatchSuggestions({ shelters }) {
-  const [shelterId, setShelterId] = useState("");
+  const { isShelter } = useAuth();
+  const [pickedId, setPickedId] = useState("");
   const [created, setCreated] = useState({});
   const [creating, setCreating] = useState(null);
   const [createError, setCreateError] = useState(null);
 
   const matcher = useAiAction(api.matchCentres);
+
+  // A shelter account always works with its own shelter. Donors choose one.
+  const ownShelter = isShelter ? shelters[0] : null;
+  const shelterId = isShelter ? ownShelter?.id ?? "" : pickedId;
 
   const keyOf = (match) => `${match.pointId}-${match.category}`;
 
@@ -45,7 +50,7 @@ export default function MatchSuggestions({ shelters }) {
   }
 
   function handleShelterChange(value) {
-    setShelterId(value);
+    setPickedId(value);
     setCreated({});
     setCreateError(null);
     matcher.reset();
@@ -55,6 +60,7 @@ export default function MatchSuggestions({ shelters }) {
     const key = keyOf(match);
 
     if (
+      !isShelter ||
       !shelterId ||
       !isValidMatch(match) ||
       created[key] ||
@@ -67,6 +73,7 @@ export default function MatchSuggestions({ shelters }) {
     setCreateError(null);
 
     try {
+      // The real backend takes the shelter from the token, not from this field.
       await api.createPickup({
         pointId: match.pointId,
         shelterId,
@@ -98,28 +105,38 @@ export default function MatchSuggestions({ shelters }) {
       </div>
 
       <p className="mt-1 text-sm text-muted">
-        Find collection points that can fulfil a shelter's outstanding needs.
-        Review recommendations before creating pickups.
+        {isShelter
+          ? "Find collection points that can fulfil your shelter's outstanding needs. Review recommendations before creating pickups."
+          : "See which collection points can cover a shelter's outstanding needs. Shelters create the pickups, and you can claim them on the Pickups page."}
       </p>
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="text-sm">
-          <span className="block text-muted">Select shelter</span>
+        {isShelter ? (
+          <p className="text-sm">
+            <span className="block text-muted">Your shelter</span>
+            <span className="mt-1 block font-medium">
+              {ownShelter?.name ?? "No shelter found"}
+            </span>
+          </p>
+        ) : (
+          <label className="text-sm">
+            <span className="block text-muted">Select shelter</span>
 
-          <select
-            className="mt-1 w-full rounded-md border border-border bg-page px-2 py-1.5 text-sm sm:w-72"
-            value={shelterId}
-            onChange={(e) => handleShelterChange(e.target.value)}
-          >
-            <option value="">Choose a shelter</option>
+            <select
+              className="mt-1 w-full rounded-md border border-border bg-page px-2 py-1.5 text-sm sm:w-72"
+              value={pickedId}
+              onChange={(e) => handleShelterChange(e.target.value)}
+            >
+              <option value="">Choose a shelter</option>
 
-            {shelters.map((shelter) => (
-              <option key={shelter.id} value={shelter.id}>
-                {shelter.name}
-              </option>
-            ))}
-          </select>
-        </label>
+              {shelters.map((shelter) => (
+                <option key={shelter.id} value={shelter.id}>
+                  {shelter.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <button
           type="button"
@@ -205,18 +222,20 @@ export default function MatchSuggestions({ shelters }) {
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCreate(match)}
-                      disabled={isCreated || isCreating || creating !== null}
-                      className="shrink-0 rounded-md bg-action px-3 py-1.5 text-sm font-medium text-page hover:bg-action/90 disabled:opacity-50"
-                    >
-                      {isCreated
-                        ? "Pickup created"
-                        : isCreating
-                          ? "Creating…"
-                          : "Create pickup"}
-                    </button>
+                    {isShelter && (
+                      <button
+                        type="button"
+                        onClick={() => handleCreate(match)}
+                        disabled={isCreated || isCreating || creating !== null}
+                        className="shrink-0 rounded-md bg-action px-3 py-1.5 text-sm font-medium text-page hover:bg-action/90 disabled:opacity-50"
+                      >
+                        {isCreated
+                          ? "Pickup created"
+                          : isCreating
+                            ? "Creating…"
+                            : "Create pickup"}
+                      </button>
+                    )}
                   </div>
 
                   {urgency && (

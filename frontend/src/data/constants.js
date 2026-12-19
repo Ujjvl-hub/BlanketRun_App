@@ -1,7 +1,5 @@
 export const APP_NAME = import.meta.env.VITE_APP_NAME ?? "Blanket Run";
 
-export const VOLUNTEER_NAME_KEY = "blanketRun.volunteerName";
-
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
 
 export const POLL_INTERVAL_MS = Number(import.meta.env.VITE_POLL_INTERVAL_MS) || 15000;

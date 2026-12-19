@@ -8,6 +8,17 @@ const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms + Math.random() 
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const nowIso = () => new Date().toISOString();
 
+// Mock only: the real backend reads the user from the verified token.
+// Must match SESSION_KEY in authService.js.
+const SESSION_KEY = "blanketRun.session";
+function currentUser() {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY))?.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const pointName = (id) => db.points.find((p) => p.id === id)?.name ?? id;
 const shelterOf = (id) => db.shelters.find((s) => s.id === id);
 const available = (s) => Math.max(s.quantity - s.reserved, 0);
@@ -15,6 +26,35 @@ const unmetFor = (shelter, category) => {
   const n = shelter.needs.find((x) => x.category === category);
   return n ? Math.max(n.quantity - n.fulfilled, 0) : 0;
 };
+
+// A shelter account owns one shelter record, created the first time it is needed.
+function ensureShelter(user) {
+  let shelter = db.shelters.find((s) => s.ownerId === user.id);
+  if (!shelter) {
+    shelter = {
+      id: `sh_${user.id}`,
+      name: user.organization || user.name,
+      address: "",
+      ownerId: user.id,
+      needs: [],
+      updatedAt: nowIso(),
+    };
+    db.shelters.push(shelter);
+  }
+  return shelter;
+}
+
+// A donor account owns one collection point, created the first time it is needed.
+function ensurePoint(user) {
+  let point = db.points.find((p) => p.ownerId === user.id);
+  if (!point) {
+    point = { id: `cp_${user.id}`, name: user.organization || user.name, ownerId: user.id };
+    db.points.push(point);
+  }
+  return point;
+}
+
+const isShelterUser = (user) => user?.role === "SHELTER";
 
 const withNames = (p) => ({ ...p, pointName: pointName(p.pointId), shelterName: shelterOf(p.shelterId)?.name });
 const stockView = (s) => ({ ...s, pointName: pointName(s.pointId) });
@@ -37,17 +77,75 @@ const KEYWORDS = { blanket: "blankets?", jacket: "jackets?|coats?" };
 export const mockApi = {
   async getStock() {
     await delay();
-    return copy(db.stock.map(stockView));
+    const user = currentUser();
+    if (user?.role === "DONOR") ensurePoint(user);
+    return copy(
+      db.stock.map((s) => ({
+        ...stockView(s),
+        isMine: Boolean(user) && db.points.find((p) => p.id === s.pointId)?.ownerId === user.id,
+      }))
+    );
+  },
+
+  async updateStock({ category, quantity }) {
+    await delay();
+    const user = currentUser();
+    if (user?.role !== "DONOR") {
+      throw new ApiError("Only donors can manage stock.", { status: 403 });
+    }
+    if (!CATEGORIES.some((c) => c.value === category)) {
+      throw new ApiError("Unknown item type.", { status: 400 });
+    }
+    const qty = Number(quantity);
+    if (!Number.isSafeInteger(qty) || qty < 0) {
+      throw new ApiError("Quantity must be a whole number, 0 or more.", { status: 400 });
+    }
+
+    const point = ensurePoint(user);
+    let stock = db.stock.find((s) => s.pointId === point.id && s.category === category);
+    if (!stock) {
+      stock = {
+        id: `st_${point.id}_${category}`,
+        pointId: point.id,
+        category,
+        quantity: qty,
+        reserved: 0,
+        version: 1,
+        updatedAt: nowIso(),
+      };
+      db.stock.push(stock);
+    } else {
+      if (qty < stock.reserved) {
+        throw new ApiError(`${stock.reserved} are reserved by claimed pickups, so the total can't be lower.`, {
+          status: 409,
+        });
+      }
+      stock.quantity = qty;
+      stock.version += 1;
+      stock.updatedAt = nowIso();
+    }
+    return copy({ ...stockView(stock), isMine: true });
   },
 
   async getShelters() {
     await delay();
-    return copy(db.shelters);
+    const user = currentUser();
+    if (isShelterUser(user)) {
+      ensureShelter(user);
+      return copy(db.shelters.filter((s) => s.ownerId === user.id));
+    }
+    // Donors only see shelters that have posted needs.
+    return copy(db.shelters.filter((s) => s.needs.length > 0));
   },
 
   async getPickups(params = {}) {
     await delay();
-    const rows = db.pickups.filter((p) => !params.status || p.status === params.status);
+    const user = currentUser();
+    let rows = db.pickups.filter((p) => !params.status || p.status === params.status);
+    if (isShelterUser(user)) {
+      const own = ensureShelter(user);
+      rows = rows.filter((p) => p.shelterId === own.id);
+    }
     return copy(rows.map(withNames));
   },
 
@@ -69,12 +167,17 @@ export const mockApi = {
     if (pickup && pickup.status === "open") applyClaim(pickup, "Another volunteer");
   },
 
-  async createPickup({ pointId, shelterId, category, quantity }) {
+  async createPickup({ pointId, category, quantity }) {
     await delay();
+    const user = currentUser();
+    if (!isShelterUser(user)) {
+      throw new ApiError("Only shelters can request pickups.", { status: 403 });
+    }
     const pickup = {
       id: `pk${Date.now()}`,
       pointId,
-      shelterId,
+      // Always the caller's own shelter; any client-sent shelterId is ignored.
+      shelterId: ensureShelter(user).id,
       category,
       quantity,
       status: "open",
@@ -88,8 +191,12 @@ export const mockApi = {
 
   async saveShelterNeeds(shelterId, { needs }) {
     await delay();
+    const user = currentUser();
     const shelter = shelterOf(shelterId);
     if (!shelter) throw new ApiError("Shelter not found.", { status: 404 });
+    if (!user || shelter.ownerId !== user.id) {
+      throw new ApiError("You can only edit your own shelter.", { status: 403 });
+    }
     shelter.needs = needs.map((n) => ({
       ...n,
       fulfilled: shelter.needs.find((x) => x.category === n.category)?.fulfilled ?? 0,
@@ -119,7 +226,8 @@ export const mockApi = {
 
   async matchCentres(shelterId) {
     await delay(800);
-    const shelter = shelterOf(shelterId);
+    const user = currentUser();
+    const shelter = isShelterUser(user) ? ensureShelter(user) : shelterOf(shelterId);
     if (!shelter) throw new ApiError("Shelter not found.", { status: 404 });
     const matches = [];
     for (const need of shelter.needs) {

@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 import { USE_MOCK, categoryLabel } from "../../data/constants";
-import { useVolunteerName } from "../../hooks/useVolunteerName";
 
 export default function ClaimPickupDialog({ pickup, onClose, onClaimed, onConflict }) {
-  const [savedName, saveName] = useVolunteerName();
-  const [name, setName] = useState(savedName);
+  const { user } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [simulated, setSimulated] = useState(false);
@@ -14,20 +13,18 @@ export default function ClaimPickupDialog({ pickup, onClose, onClaimed, onConfli
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);  
+  }, [onClose]);
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!name.trim()) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.claimPickup({ pickupId: pickup.id, volunteerName: name.trim(), version: pickup.version });
-      saveName(name.trim());
+      // volunteerName is only used by the mock API. The real backend must use the token's identity.
+      await api.claimPickup({ pickupId: pickup.id, volunteerName: user.name, version: pickup.version });
       onClaimed();
     } catch (err) {
       if (err.isConflict) {
-        // Someone else claimed it, or stock/needs changed. Refresh the list and close.
         onConflict?.();
         setError("This pickup was just claimed or changed by someone else. The list has been refreshed.");
       } else {
@@ -54,16 +51,10 @@ export default function ClaimPickupDialog({ pickup, onClose, onClaimed, onConfli
           Once you claim it, the stock is reserved for you.
         </p>
 
-        <label className="mt-4 block text-sm">
-          <span className="text-muted">Your name</span>
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            className="mt-1 w-full rounded-md border border-border px-3 py-2"
-          />
-        </label>
+        <p className="mt-4 rounded-md border border-border px-3 py-2 text-sm">
+          <span className="text-muted">Claiming as </span>
+          <span className="font-medium">{user?.name}</span>
+        </p>
 
         {USE_MOCK && (
           <button
@@ -93,7 +84,7 @@ export default function ClaimPickupDialog({ pickup, onClose, onClaimed, onConfli
           </button>
           <button
             type="submit"
-            disabled={submitting || !name.trim()}
+            disabled={submitting || !user}
             className="rounded-md bg-action px-3 py-1.5 text-sm font-medium text-page disabled:opacity-50"
           >
             {submitting ? "Claiming…" : "Claim pickup"}

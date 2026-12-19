@@ -50,7 +50,15 @@ async function hashPassword(password, salt) {
 }
 
 const randomId = () => crypto.randomUUID();
-const publicUser = ({ passwordHash, salt, ...user }) => user;
+
+// Strip secrets before a user object leaves this file.
+const publicUser = (user) => {
+  const copy = { ...user };
+  delete copy.passwordHash;
+  delete copy.salt;
+  return copy;
+};
+
 const normalizeEmail = (email) => String(email ?? "").trim().toLowerCase();
 
 function startSession(user) {

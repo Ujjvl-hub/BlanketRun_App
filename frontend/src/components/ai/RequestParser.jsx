@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { api } from "../../services/api";
 import { useAiAction } from "../../hooks/useAiAction";
@@ -53,8 +52,7 @@ function validateParsedResponse(result) {
   };
 }
 
-export default function RequestParser({ shelters, onSaved }) {
-  const [shelterId, setShelterId] = useState("");
+export default function RequestParser({ shelter, onSaved }) {
   const [text, setText] = useState("");
   const [draft, setDraft] = useState(null);
   const [meta, setMeta] = useState(null);
@@ -101,7 +99,7 @@ export default function RequestParser({ shelters, onSaved }) {
   };
 
   const canSave =
-    Boolean(shelterId) &&
+    Boolean(shelter?.id) &&
     Boolean(draft?.length) &&
     draft.every(
       (row) =>
@@ -118,7 +116,7 @@ export default function RequestParser({ shelters, onSaved }) {
     setSaveError(null);
 
     try {
-      await api.saveShelterNeeds(shelterId, {
+      await api.saveShelterNeeds(shelter.id, {
         needs: draft.map(({ category, quantity, urgency }) => ({
           category,
           quantity: Number(quantity),
@@ -146,31 +144,20 @@ export default function RequestParser({ shelters, onSaved }) {
     >
       <div className="flex items-center gap-2">
         <h3 id="parse-title" className="font-semibold">
-          Log a shelter request
+          Log your shelter's request
         </h3>
         <AiBadge>Reads plain language</AiBadge>
       </div>
 
       <p className="mt-1 text-sm text-muted">
-        Paste or type what the shelter told you. Review the items it finds
-        before saving.
+        Describe what your shelter needs. Review the items it finds before
+        saving.
       </p>
 
-      <label className="mt-3 block text-sm">
-        <span className="text-muted">Shelter</span>
-        <select
-          className={`${fieldClass} mt-1 block w-full sm:w-72`}
-          value={shelterId}
-          onChange={(e) => setShelterId(e.target.value)}
-        >
-          <option value="">Choose a shelter</option>
-          {shelters.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <p className="mt-3 text-sm">
+        <span className="text-muted">Request for: </span>
+        <span className="font-medium">{shelter?.name ?? "your shelter"}</span>
+      </p>
 
       <label className="mt-3 block text-sm">
         <span className="text-muted">Request</span>
@@ -294,12 +281,6 @@ export default function RequestParser({ shelters, onSaved }) {
             {saving ? "Saving…" : "Save shelter needs"}
           </button>
 
-          {!shelterId && (
-            <p className="text-xs text-muted">
-              Choose a shelter to save these needs.
-            </p>
-          )}
-
           {saveError && (
             <p role="alert" className="text-sm text-danger">
               {saveError}
@@ -310,7 +291,7 @@ export default function RequestParser({ shelters, onSaved }) {
 
       {saved && (
         <p role="status" className="mt-3 text-sm text-success">
-          Needs saved. The shelter list is updated.
+          Needs saved. Your shelter's needs are updated.
         </p>
       )}
     </section>

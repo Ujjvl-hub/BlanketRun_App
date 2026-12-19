@@ -1,10 +1,8 @@
-
 import { api } from "../services/api";
 import { useFetch } from "../hooks/useFetch";
 import { POLL_INTERVAL_MS, PICKUP_STATUS } from "../data/constants";
 import { availableUnits, unmetNeed } from "../utils/format";
 
-import StatCard from "../components/common/StatCard";
 import LoadingState from "../components/common/LoadingState";
 import ErrorMessage from "../components/common/ErrorMessage";
 import InsightsPanel from "../components/ai/InsightsPanel";

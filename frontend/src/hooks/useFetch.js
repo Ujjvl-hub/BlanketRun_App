@@ -28,6 +28,8 @@ export function useFetch(fetcher, { pollMs = 0, deps = [] } = {}) {
   }, []);
 
   useEffect(() => {
+    // Fetch-on-mount: the setState calls happen inside load() after the request starts.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
     if (!pollMs) return undefined;
     const timer = setInterval(() => load(true), pollMs);

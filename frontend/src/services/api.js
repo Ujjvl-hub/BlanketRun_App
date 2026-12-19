@@ -120,6 +120,14 @@ const realApi = {
     return request(`/pickups${qs}`, { signal }).then(list);
   },
 
+  // Donor sets the total for one category at their own collection point.
+  // The backend must find the point from the token, never from the request.
+  updateStock: ({ category, quantity }) =>
+    request(`/stock/mine/${encodeURIComponent(category)}`, {
+      method: "PUT",
+      body: JSON.stringify({ quantity }),
+    }),
+
   // payload: { pickupId, volunteerName, version }. A stale version should return HTTP 409.
   // NOTE: once auth exists, the backend must take the claimer from the token, not volunteerName.
   claimPickup: (payload) => post("/claims", payload),
@@ -145,6 +153,7 @@ const active = USE_MOCK ? mockApi : realApi;
 export const getStock = (options) => active.getStock(options);
 export const getShelters = (options) => active.getShelters(options);
 export const getPickups = (options) => active.getPickups(options);
+export const updateStock = (payload) => active.updateStock(payload);
 export const claimPickup = (payload) => active.claimPickup(payload);
 export const createPickup = (payload) => active.createPickup(payload);
 export const saveShelterNeeds = (shelterId, payload) => active.saveShelterNeeds(shelterId, payload);
