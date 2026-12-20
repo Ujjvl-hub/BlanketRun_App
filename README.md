@@ -32,14 +32,15 @@ BlanketRun provides a centralized platform where donors and shelters can coordin
 ![BlanketRun Dashboard Overview]<img width="1907" height="940" alt="image" src="https://github.com/user-attachments/assets/5c98bb4f-b8d7-43db-b789-3aeda8f74a3d" />
 
 ### Dashboard Insights & Alerts
-![BlanketRun Dashboard Insights<img width="1911" height="957" alt="image" src="https://github.com/user-attachments/assets/3d0e6a2b-6737-4531-9d12-416db5d91d2e" />
+![BlanketRun Dashboard Insights]<img width="1911" height="957" alt="image" src="https://github.com/user-attachments/assets/3d0e6a2b-6737-4531-9d12-416db5d91d2e" />
 
 ### Stock Management
-![BlanketRun Donation Management]![Uploading image.png…]()
+![BlanketRun stock Management]<img width="1911" height="966" alt="image" src="https://github.com/user-attachments/assets/1f4f5f98-9167-418e-bed0-f47c30c40190" />
 
 
 ### AI-Assisted Features
-![BlanketRun AI Desk]![Uploading image.png…]()
+![BlanketRun AI Desk]<img width="1911" height="966" alt="AI desk" src="https://github.com/user-attachments/assets/6abac3e8-f0c6-4e81-805a-ddd30b65e87c" />
+
 
 
 ## 🛠️ Technology Stack
