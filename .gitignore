@@ -11,3 +11,7 @@ media/
 staticfiles/
 .pytest_cache/
 .vscode/
+
+backend/samconfig.toml
+.aws-sam/
+backend/.aws-sam/
