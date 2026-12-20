@@ -99,7 +99,7 @@ BlanketRun uses AWS serverless infrastructure to deploy and run its backend serv
 
 **Purpose:** Connecting blanket and jacket donors with shelters and NGOs.
 
-**Repository:** https://github.com/ypjuri1728/BlanketRun_App
+**Repository:** [BlanketRun_App](https://github.com/Ujjvl-hub/BlanketRun_App)
 
 ---
 
