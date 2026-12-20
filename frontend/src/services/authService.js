@@ -144,4 +144,4 @@ const realAuth = {
   restoreSession: async () => null,
 };
 
-export const authService = USE_MOCK ? mockAuth : realAuth;
+export const authService = mockAuth;
