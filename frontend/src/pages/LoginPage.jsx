@@ -14,6 +14,7 @@ export default function LoginPage() {
   const redirectTo = safeRedirect(location.state?.from);
 
   const [form, setForm] = useState({ email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -72,13 +73,23 @@ export default function LoginPage() {
 
           <label className="mt-4 block text-sm">
             <span className="text-muted">Password</span>
-            <input
-              type="password"
-              value={form.password}
-              onChange={set("password")}
-              autoComplete="current-password"
-              className={inputClass}
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={form.password}
+                onChange={set("password")}
+                autoComplete="current-password"
+                className={`${inputClass} pr-16`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 mt-1 px-3 text-xs font-medium text-muted hover:text-text"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </label>
 
           {error && (
